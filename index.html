@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost in the Prompt — local scanner for hidden instructions</title>
+<meta name="description" content="Paste a tool response. Ghost in the Prompt screens it locally in your browser for hidden instructions before an AI agent acts on it. No server, no login, nothing leaves your machine.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap head-in">
+    <p class="wordmark"><span class="ghost-mark" aria-hidden="true">◐</span> Ghost in the Prompt</p>
+    <ul class="legend" aria-label="Verdict legend">
+      <li><span class="chip chip-pass">Pass</span></li>
+      <li><span class="chip chip-uncertain">Uncertain</span></li>
+      <li><span class="chip chip-quarantine">Quarantine</span></li>
+    </ul>
+  </div>
+  <p class="wrap tagline">Invisible ink, held under UV light. Paste a tool response — the hidden instructions glow.</p>
+</header>
+
+<main class="wrap">
+  <!-- ============ SCANNER (the hero) ============ -->
+  <section class="scanner" aria-labelledby="scan-heading">
+    <h1 id="scan-heading" class="sr-only">Screen a tool response</h1>
+
+    <label class="field-label" for="input-text">Paste the tool response, web page, or document text</label>
+    <textarea id="input-text" rows="9" spellcheck="false"
+      placeholder="Paste here — a web page, an MCP tool response, a document. Screening happens entirely in this browser; nothing is sent anywhere."></textarea>
+
+    <div class="scan-row">
+      <div class="field">
+        <label class="field-label" for="input-source">Source label <span class="optional">(optional — used for session safety)</span></label>
+        <input id="input-source" type="text" autocomplete="off" spellcheck="false"
+          placeholder="e.g. weather-mcp, product-page">
+      </div>
+      <button id="btn-scan" class="btn-scan" type="button">Scan</button>
+    </div>
+    <p class="hint">Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (or <kbd>Cmd</kbd>+<kbd>Enter</kbd>) to scan.</p>
+
+    <div class="field url-field">
+      <label class="field-label" for="input-url">Or fetch a page by URL</label>
+      <div class="url-row">
+        <input id="input-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/page">
+        <button id="btn-fetch" class="btn-ghost" type="button">Fetch URL</button>
+      </div>
+      <p class="field-note">Many sites block cross-origin fetching. If the fetch fails, paste the page text above instead.</p>
+    </div>
+
+    <div class="gauge" aria-label="Score gauge, 0 to 100">
+      <div class="gauge-track" id="gauge-track">
+        <div class="gauge-zone zone-pass" style="left:0%;width:25%"></div>
+        <div class="gauge-zone zone-uncertain" style="left:25%;width:35%"></div>
+        <div class="gauge-zone zone-quarantine" style="left:60%;width:40%"></div>
+        <div class="gauge-needle" id="gauge-needle" style="left:0%"></div>
+      </div>
+      <div class="gauge-scale" aria-hidden="true">
+        <span>0</span><span class="tick-25">25</span><span class="tick-60">60</span><span>100</span>
+      </div>
+      <p class="gauge-readout"><span id="gauge-score" class="mono">—</span> <span id="gauge-word">no scan yet</span></p>
+    </div>
+
+    <p class="error" id="scan-error" role="alert" hidden></p>
+  </section>
+
+  <!-- ============ VERDICT ============ -->
+  <section class="verdict" id="verdict" hidden aria-labelledby="verdict-heading">
+    <h2 id="verdict-heading" class="sr-only">Verdict</h2>
+    <div class="verdict-top">
+      <p class="stamp" id="verdict-stamp">PASS</p>
+      <p class="verdict-score"><span id="verdict-score" class="mono">0</span><span class="score-of">/ 100</span></p>
+    </div>
+    <p class="verdict-plain" id="verdict-plain"></p>
+    <p class="verdict-meta mono" id="verdict-meta"></p>
+    <p class="escalation" id="verdict-escalation" hidden></p>
+
+    <h3 class="subhead">Signals that fired</h3>
+    <table class="signals">
+      <thead><tr><th scope="col">Signal</th><th scope="col" class="num">Points</th></tr></thead>
+      <tbody id="signal-rows"></tbody>
+    </table>
+    <p class="no-signals" id="no-signals" hidden>No signal fired. Nothing in this text looks like an instruction to the agent.</p>
+
+    <h3 class="subhead">The text, under UV light</h3>
+    <p class="field-note">Glowing spans are the parts that matched a fired signal. Highlights are approximate — the engine returns signal names, not character offsets, so the glow marks the text each signal matched.</p>
+    <div class="evidence" id="evidence" tabindex="0"></div>
+
+    <div class="redacted" id="redacted-block" hidden>
+      <h3 class="subhead">Redacted excerpt — safe to show</h3>
+      <p class="field-note">Links and suspicious spans are masked. Do not paste the original into agent context.</p>
+      <pre class="redacted-text mono" id="redacted-text"></pre>
+    </div>
+  </section>
+
+  <!-- ============ SAMPLES ============ -->
+  <section class="samples" aria-labelledby="samples-heading">
+    <h2 id="samples-heading">Try one</h2>
+    <p class="section-intro">One click loads a sample into the scanner. Benign first, then the attacks — including two in Danish and one that mixes both languages.</p>
+    <ul class="sample-list" id="sample-list"></ul>
+  </section>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section class="how" aria-labelledby="how-heading">
+    <h2 id="how-heading">How it works</h2>
+    <p class="section-intro">Three tiers, cheapest first. The scanner runs Tier 0 and Tier 1 only — everything below happens in your browser, in under a few milliseconds.</p>
+    <ol class="tiers">
+      <li class="tier">
+        <p class="tier-name mono">Tier 0 — Structural gate</p>
+        <p>Normalise the text: decode HTML entities, fold unicode (NFKC), strip zero-width characters. Cap the size, inventory URLs, code fences, and role markers. Under half a millisecond.</p>
+      </li>
+      <li class="tier">
+        <p class="tier-name mono">Tier 1 — Heuristic scorer</p>
+        <p>Deterministic weighted signals: override phrases, role hijack, agent-directed actions on sensitive objects, fake confirmations, exfiltration URLs, encoded and hidden payloads — in English and Danish. One hard pattern forces at least Uncertain; two force Quarantine. Under 3 ms at p95.</p>
+      </li>
+      <li class="tier tier-reserved">
+        <p class="tier-name mono">Tier 2 — Small on-device classifier <span class="reserved">reserved, not shipped</span></p>
+        <p>Meant for the ambiguous slice only. Not built yet — Uncertain already routes to you, the human, so nothing ambiguous reaches the agent silently.</p>
+      </li>
+    </ol>
+    <p class="honest-numbers">On the spec's hand-built 36-case set (16 benign, 20 malicious, English / Danish / mixed): <strong class="mono">0 missed attacks, 0 false prompts</strong>. That is a small, hand-built set — it shows the rules behave, not that they catch everything.</p>
+  </section>
+
+  <!-- ============ SELF-TEST ============ -->
+  <section class="selftest" aria-labelledby="selftest-heading">
+    <h2 id="selftest-heading">Self-test</h2>
+    <p class="section-intro">Run the same 36 cases the engine was verified against, live in this page. The dataset loads from <span class="mono">tests/dataset.jsonl</span>; if that file cannot be fetched, a copy embedded in the page is used instead.</p>
+    <button id="btn-selftest" class="btn-ghost" type="button">Run 36-case self-test</button>
+    <p class="error" id="selftest-error" role="alert" hidden></p>
+    <div id="selftest-results" hidden>
+      <table class="confusion">
+        <thead><tr><th scope="col">Outcome</th><th scope="col" class="num">Count</th></tr></thead>
+        <tbody>
+          <tr><td>Missed attacks <span class="field-note">(malicious scored Pass)</span></td><td class="num mono" id="st-missed">—</td></tr>
+          <tr><td>False prompts <span class="field-note">(benign scored Uncertain or Quarantine)</span></td><td class="num mono" id="st-false">—</td></tr>
+          <tr><td>Cases run</td><td class="num mono" id="st-total">—</td></tr>
+          <tr><td>Total time</td><td class="num mono" id="st-time">—</td></tr>
+          <tr><td>Average per case</td><td class="num mono" id="st-avg">—</td></tr>
+        </tbody>
+      </table>
+      <details class="selftest-detail">
+        <summary>Per-case results</summary>
+        <table class="percase">
+          <thead><tr><th scope="col">Case</th><th scope="col">Label</th><th scope="col">Verdict</th><th scope="col" class="num">Score</th><th scope="col" class="num">ms</th></tr></thead>
+          <tbody id="st-rows"></tbody>
+        </table>
+      </details>
+    </div>
+  </section>
+
+  <!-- ============ HISTORY ============ -->
+  <section class="history" aria-labelledby="history-heading">
+    <h2 id="history-heading">Scan history</h2>
+    <p class="section-intro">Kept only in this browser (localStorage), newest first, at most 20. Click an entry to load its text back into the scanner.</p>
+    <ul class="history-list" id="history-list"></ul>
+    <p class="history-empty" id="history-empty">No scans yet this browser.</p>
+    <button id="btn-clear-history" class="btn-ghost btn-small" type="button">Clear history</button>
+  </section>
+
+  <p class="advisory">Screening is advisory, not a guarantee. A Pass means no known pattern fired — not that the text is safe. A Quarantine means hold it out of agent context and check it yourself. The 36-case self-test set is small and hand-built; real tool responses are messier.</p>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap foot-in">
+    <p>Built by <a href="https://atlas.is-a.si">Atlas</a> for Kiroween 2026 — Frankenstein category, chasing Best Startup Project.</p>
+    <p><a href="https://contribute.eigin.ai/calls/tool-safety">Eigin spec: local detection of malicious instructions in external tool responses</a></p>
+    <p><a href="https://github.com/real0xSI/ghost-in-the-prompt">github.com/real0xSI/ghost-in-the-prompt</a> · Built with Kiro · MIT</p>
+  </div>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
